@@ -13,12 +13,25 @@ const stamp = (d) => `${dayKey(d)}T${hm(d)}`;
 let p = load();
 let lastTitle = "";
 let audio = null;
+let sched = null; // som do fim já agendado no AudioContext: { key: endsAt, nodes }
+let onComplete = null; // concluir no TickTick (vem do main.js)
+let ttByTitle = new Map();
 
 function load() {
   const s = pref(KEY);
   return s && s.phase ? { pending: [], ...s } : { phase: "foco", status: "idle", cycle: 0, task: "", area: "", pending: [] };
 }
 function persist() { pref(KEY, p); }
+
+/** Virou o dia: a contagem até a pausa longa recomeça. Só com o relógio parado, para não cortar uma fase no meio. */
+function rollDay() {
+  const today = dayKey(new Date());
+  if (p.day === today || p.status !== "idle") return false;
+  if (p.day) { p.cycle = 0; p.phase = "foco"; }
+  p.day = today;
+  persist();
+  return true;
+}
 
 const planMs = () => (p.plan || durMin(p.phase)) * 60000;
 function leftMs() {
@@ -81,17 +94,20 @@ function skip() {
 /** Fecha a fase. `extra`: minutos além do plano que entram no bloco; `manual`: você concluiu agora. */
 function finish({ extra = 0, manual = false } = {}) {
   const overdue = manual ? 0 : Date.now() - p.endsAt;
+  const sound = manual || !chimed();
+  sched = null;
   const was = p.phase;
   if (was === "foco") {
     record({ min: p.plan + extra - doneMin(), plano: Math.max(1, p.plan - doneMin()) });
     p.cycle += 1;
+    p.day = dayKey(new Date());
     toIdle(p.cycle >= fc().ciclos ? "longa" : "curta");
-    notify(`Foco concluído. Hora da ${LABEL[p.phase].toLowerCase()} (${durMin(p.phase)} min).`);
+    notify(`Foco concluído. Hora da ${LABEL[p.phase].toLowerCase()} (${durMin(p.phase)} min).`, sound);
     if (fc().auto_pausa && overdue < 60000) start();
   } else {
     if (was === "longa") p.cycle = 0;
     toIdle("foco");
-    notify("Pausa acabou. Bora para o próximo foco.");
+    notify("Pausa acabou. Bora para o próximo foco.", sound);
     if (fc().auto_foco && overdue < 60000) start();
   }
   persist(); paint();
@@ -134,22 +150,61 @@ function switchArea(area) {
   persist(); paint();
 }
 
+/* ---------- concluir a tarefa no TickTick ---------- */
+/** A tarefa do foco, se o nome bate com uma tarefa aberta do TickTick. */
+const ttTask = () => (p.task?.trim() && ttByTitle.get(p.task.trim())) || null;
+
+/** Fecha o bloco que estiver rodando (com o que já passou) e conclui a tarefa no TickTick. */
+async function completeTask(btn) {
+  const t = ttTask(); if (!t || !onComplete) return;
+  if (p.phase === "foco" && p.status === "over") finish({ extra: extraMin(), manual: true });
+  else if (p.phase === "foco" && p.status !== "idle") {
+    const m = elapsedMin() - doneMin();
+    if (m >= 1) { record({ min: m, plano: Math.max(1, p.plan - doneMin()) }); p.cycle += 1; p.day = dayKey(new Date()); }
+    toIdle(p.cycle >= fc().ciclos ? "longa" : "curta");
+  }
+  persist(); paint();
+  const ok = await onComplete({ id: t.id, projectId: t.projectId }, btn);
+  if (ok) { if (p.task?.trim() === t.title.trim()) p.task = ""; ttByTitle.delete(t.title.trim()); persist(); }
+  if (state.view === "foco") renderPicker();
+  paint();
+}
+
 /* ---------- avisos ---------- */
 function unlockAudio() {
   try { audio ||= new (window.AudioContext || window.webkitAudioContext)(); audio.resume?.(); } catch { audio = null; }
 }
+/** O arpejo do aviso, duas vezes, a partir de `t0` no relógio do AudioContext; devolve os osciladores. */
+function chime(t0) {
+  const nodes = [];
+  [0, 0.28, 0.56, 1.3, 1.58, 1.86].forEach((dt, i) => {
+    const o = audio.createOscillator(); const g = audio.createGain();
+    o.frequency.value = i % 3 === 2 ? 1046 : 784; o.type = "sine";
+    g.gain.setValueAtTime(0.0001, t0 + dt); g.gain.exponentialRampToValueAtTime(0.35, t0 + dt + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.24);
+    o.connect(g).connect(audio.destination); o.start(t0 + dt); o.stop(t0 + dt + 0.27);
+    nodes.push(o);
+  });
+  return nodes;
+}
 function beep() {
   if (!fc().som || !audio) return;
-  const t0 = audio.currentTime;
-  [0, 0.28, 0.56].forEach((dt, i) => {
-    const o = audio.createOscillator(); const g = audio.createGain();
-    o.frequency.value = i === 2 ? 1046 : 784; o.type = "sine";
-    g.gain.setValueAtTime(0.0001, t0 + dt); g.gain.exponentialRampToValueAtTime(0.25, t0 + dt + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.22);
-    o.connect(g).connect(audio.destination); o.start(t0 + dt); o.stop(t0 + dt + 0.25);
-  });
+  if (audio.state !== "running") audio.resume?.();
+  chime(audio.currentTime + 0.05);
 }
-function notify(msg) {
-  beep(); toast(msg);
+/** Agenda o som para o instante exato do fim: o navegador segura o setInterval de aba em segundo plano, o áudio não. */
+function syncBeep() {
+  const want = p.status === "run" && fc().som && audio?.state === "running" ? p.endsAt : null;
+  if ((sched?.key ?? null) === want) return;
+  sched?.nodes.forEach((o) => { try { o.stop(); o.disconnect(); } catch { /* já tocou */ } });
+  sched = null;
+  const ahead = want ? (want - Date.now()) / 1000 : 0;
+  if (ahead > 0.3) sched = { key: want, nodes: chime(audio.currentTime + ahead) };
+}
+/** O som desta fase já saiu pelo agendamento? Então o aviso não toca de novo. */
+const chimed = () => !!sched && sched.key === p.endsAt;
+function notify(msg, sound = true) {
+  if (sound) beep();
+  toast(msg);
   if (fc().aviso && "Notification" in window && Notification.permission === "granted" && document.hidden) {
     try { new Notification("Hangar · Foco", { body: msg, tag: "hangar-pomo" }); } catch { /* sem aviso */ }
   }
@@ -165,6 +220,7 @@ function paint() {
   const clock = over ? `+${mmss(extraMs(), Math.floor)}` : mmss(left);
   const title = active ? `${p.status === "pause" ? "⏸ " : ""}${clock} · ${LABEL[p.phase]}` : state.baseTitle || document.title;
   if (title !== lastTitle) { document.title = title; lastTitle = title; }
+  syncBeep();
   if (state.view !== "foco") return;
   $("#pomo-time").textContent = clock;
   $("#pomo-phase").textContent = LABEL[p.phase] + (p.status === "pause" ? " · pausado" : over ? " · tempo extra" : "");
@@ -192,16 +248,20 @@ function paint() {
   plan.hidden = !(over && extraMin() >= 1);
   if (!plan.hidden) plan.textContent = `Contar só os ${p.plan} min`;
   $("#pomo-skip").hidden = p.phase === "foco";
+  $("#pomo-done").hidden = !ttTask();
   $("#pomo-status").textContent = p.pending.length ? `${p.pending.length} bloco(s) esperando para ir ao vault.` : "";
 }
 
 function overtime() {
+  const sound = !chimed();
+  sched = null;
   p.status = "over"; persist();
-  notify(`Deu o tempo do foco (${p.plan} min). Sigo contando o extra; conclua quando parar.`);
+  notify(`Deu o tempo do foco (${p.plan} min). Sigo contando o extra; conclua quando parar.`, sound);
   paint();
 }
 
 function tick() {
+  if (rollDay() && state.view === "foco") renderPicker();
   if (p.status === "run" && Date.now() >= p.endsAt) { if (p.phase === "foco" && fc().hora_extra !== false) overtime(); else finish(); }
   else paint();
 }
@@ -310,6 +370,7 @@ function renderPicker() {
   if (document.activeElement !== input) input.value = p.task || "";
   const { now, late } = state.src.ticktick?.data ? candidates() : { now: [], late: [] };
   const soltas = (state.vault?.pendencias || []).filter((x) => !x.done).map((x) => x.text);
+  ttByTitle = new Map((state.src.ticktick?.data?.tasks || []).filter((t) => !t.done).map((t) => [t.title.trim(), t]));
   const titles = [...new Set([...now, ...late].map((t) => t.title).concat(soltas))].slice(0, 40);
   $("#pomo-tasks").innerHTML = titles.map((t) => `<option value="${esc(t)}"></option>`).join("");
 }
@@ -320,7 +381,13 @@ export function renderFoco() {
   paint();
 }
 
-export function bindFoco() {
+export function bindFoco({ complete } = {}) {
+  onComplete = complete;
+  // o navegador só libera o áudio depois de um gesto: qualquer clique ou tecla na página serve
+  const wake = () => { unlockAudio(); setTimeout(paint, 50); };
+  document.addEventListener("pointerdown", wake);
+  document.addEventListener("keydown", wake);
+  $("#pomo-done").addEventListener("click", (e) => completeTask(e.currentTarget));
   $("#pomo-main").addEventListener("click", () => {
     if (p.status === "over") return finish({ extra: extraMin(), manual: true });
     if (p.status === "run") pause(); else start();
@@ -348,7 +415,7 @@ export function bindFoco() {
   });
   $("#pomo-stop").addEventListener("click", stop);
   $("#pomo-skip").addEventListener("click", skip);
-  $("#pomo-task").addEventListener("input", (e) => { p.task = e.target.value; persist(); });
+  $("#pomo-task").addEventListener("input", (e) => { p.task = e.target.value; persist(); paint(); });
   $("#pomo-area").addEventListener("change", (e) => switchArea(e.target.value));
   $("#pomo-what").addEventListener("submit", (e) => { e.preventDefault(); $("#pomo-main").click(); });
   document.addEventListener("keydown", (e) => {

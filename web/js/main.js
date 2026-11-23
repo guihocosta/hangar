@@ -147,7 +147,7 @@ function bind() {
   bindAgenda({ complete, postpone });
   bindTrabalho();
   bindAjustes({ save: saveConfig });
-  bindFoco();
+  bindFoco({ complete });
   bindIdeias({
     move: (id, stage, btn) => busy(btn, async () => { await api("/api/ideia/move", { id, stage }); await loadVault(); }),
     ask: (foco, btn) => busy(btn, async () => { await api("/api/ideias/gerar", { foco }); await loadAll(); }),
