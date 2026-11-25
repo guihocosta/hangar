@@ -67,7 +67,7 @@ def _ticktick_ctx(tt):
         return "(TickTick indisponível)"
     names = {p["id"]: p["name"] for p in tt["projects"]}
     today = date.today()
-    late, now, soon = [], [], []
+    late, now, soon, provas = [], [], [], []
     for t in tt["tasks"]:
         if t["done"]:
             continue
@@ -84,10 +84,25 @@ def _ticktick_ctx(tt):
             now.append(line)
         elif d.date() <= today + timedelta(days=7):
             soon.append(line + f" ({WD[d.weekday()]} {d:%d/%m})")
+        if _eh_prova(t) and today < d.date() <= today + timedelta(days=PROVAS_DIAS):
+            provas.append((d.date(), line + f" ({WD[d.weekday()]} {d:%d/%m}, faltam {(d.date() - today).days} dias)"))
     habits = tt.get("habits") or []
     hab = ", ".join(f"{h['name']}{' (feito)' if h['done'] else ''}" for h in habits) or "nenhum"
     return ("Hoje:\n" + ("\n".join(now) or "- nada") + "\n\nAtrasadas:\n" + ("\n".join(late) or "- nada")
-            + "\n\nPróximos 7 dias:\n" + ("\n".join(soon[:30]) or "- nada") + f"\n\nHábitos de hoje: {hab}")
+            + "\n\nPróximos 7 dias:\n" + ("\n".join(soon[:30]) or "- nada")
+            + f"\n\nProvas e avaliações nas próximas {PROVAS_DIAS // 7} semanas:\n"
+            + ("\n".join(l for _, l in sorted(provas)) or "- nenhuma") + f"\n\nHábitos de hoje: {hab}")
+
+
+PROVAS_DIAS = 21
+_PROVA_RE = re.compile(r"\b(prova|exame|avalia[cç][aã]o individual)\b", re.I)
+
+
+def _eh_prova(t):
+    """Prova ou avaliação individual: etiqueta `prova` ou o título diz. Tarefa de estudo ("Prova 2: 6.1") fica de fora."""
+    if "prova" in {str(g).lower() for g in t.get("tags") or []}:
+        return True
+    return bool(_PROVA_RE.search(t["title"])) and not re.search(r"\bprova \d+\s*:", t["title"], re.I)
 
 
 def _github_ctx(gh):
