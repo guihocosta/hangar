@@ -1,4 +1,4 @@
-import { $, $$, state, api, toast, busy, ago, todayKey, esc, areaColor, applyTheme, themeSeeds } from "./core.js";
+import { $, $$, state, api, toast, busy, ago, todayKey, esc, areaColor, applyTheme, themeSeeds, primeSound, doneSound } from "./core.js";
 import { renderHoje } from "./hoje.js";
 import { renderNoite, loadSession, bindNoite } from "./noite.js";
 import { renderAgenda, bindAgenda } from "./agenda.js";
@@ -86,10 +86,12 @@ async function loadAll(force = false) {
 
 /* ---------- ações ---------- */
 async function complete(t, btn) {
-  return busy(btn, async () => { await api("/api/task/complete", t); toast("Concluída no TickTick."); await loadSrc("ticktick"); return true; });
+  primeSound();
+  return busy(btn, async () => { await api("/api/task/complete", t); doneSound(); toast("Concluída no TickTick."); await loadSrc("ticktick"); return true; });
 }
 async function checkin(habitId, btn) {
-  return busy(btn, async () => { await api("/api/habit/checkin", { habitId }); toast("Hábito marcado."); await loadSrc("ticktick"); return true; });
+  primeSound();
+  return busy(btn, async () => { await api("/api/habit/checkin", { habitId }); doneSound(); toast("Hábito marcado."); await loadSrc("ticktick"); return true; });
 }
 async function postpone(t, btn, days = 1) {
   return busy(btn, async () => { await api("/api/task/postpone", { id: t.id, projectId: t.projectId, days }); toast(days === 1 ? "Empurrada um dia no TickTick." : `Empurrada ${days} dias no TickTick.`); await loadSrc("ticktick"); return true; });

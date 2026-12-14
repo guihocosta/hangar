@@ -36,6 +36,7 @@ DEFAULTS = {
         "fundo": "",  # cores-semente em hex; vazio = as do tema
         "estrutura": "",
         "destaque": "",
+        "som_concluir": True,  # plim ao concluir tarefa ou marcar hábito
         "abas_ocultas": [],  # abas fora da barra lateral (ex.: ["ideias"]); Ajustes nunca some
     },
     "noite": {"ativo": True, "titulo": "A noite", "fim": "23:00"},

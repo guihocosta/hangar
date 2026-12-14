@@ -13,6 +13,7 @@ const SCHEMA = [
   ["Aparência", [
     ["aparencia.tema", "Cores", "tema", "Escolha um tema pronto ou ajuste as três cores. A página muda na hora; salve para manter. O brilho de cada cor é corrigido sozinho para o texto continuar legível."],
     ["aparencia.abas_ocultas", "Abas na barra lateral", "abas", "Desmarque o que você não usa. Ajustes sempre fica; os atalhos numéricos seguem a ordem das abas visíveis."],
+    ["aparencia.som_concluir", "Som ao concluir", "bool", "Um plim curto quando uma tarefa ou hábito é marcado no TickTick."],
   ]],
   ["Vault", [
     ["vault.caminho", "Pasta do vault", "text", "Pasta de notas markdown (um vault do Obsidian serve). Vazio = ~/Hangar."],

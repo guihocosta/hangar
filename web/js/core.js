@@ -91,6 +91,25 @@ export function calInfo(id) {
 /* ---------- configuração ---------- */
 export const cfg = () => state.cfg;
 
+/* ---------- som de concluído ---------- */
+let sfx = null;
+/** Destrava o áudio no clique: o navegador só deixa tocar depois de um gesto do usuário. */
+export function primeSound() {
+  if (state.cfg?.aparencia?.som_concluir === false) return;
+  try { sfx ||= new (window.AudioContext || window.webkitAudioContext)(); if (sfx.state !== "running") sfx.resume?.(); } catch { sfx = null; }
+}
+/** Um "plim" curto de duas notas subindo; diferente do arpejo do fim do foco. */
+export function doneSound() {
+  if (state.cfg?.aparencia?.som_concluir === false || !sfx) return;
+  const t0 = sfx.currentTime + 0.02;
+  [[0, 1046.5], [0.09, 1568]].forEach(([dt, f]) => {
+    const o = sfx.createOscillator(); const g = sfx.createGain();
+    o.type = "sine"; o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t0 + dt); g.gain.exponentialRampToValueAtTime(0.25, t0 + dt + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.35);
+    o.connect(g).connect(sfx.destination); o.start(t0 + dt); o.stop(t0 + dt + 0.38);
+  });
+}
+
 /* ---------- tema ---------- */
 // Cores-semente de cada tema; tokens.css deriva o resto (luminosidade fixa, croma com teto).
 export const TEMAS = {
