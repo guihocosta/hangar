@@ -94,7 +94,7 @@ function skip() {
 /** Fecha a fase. `extra`: minutos além do plano que entram no bloco; `manual`: você concluiu agora. */
 function finish({ extra = 0, manual = false } = {}) {
   const overdue = manual ? 0 : Date.now() - p.endsAt;
-  const sound = manual || !chimed();
+  const sound = !manual && !chimed(); // concluir à mão não apita; o som é do fim do tempo
   sched = null;
   const was = p.phase;
   if (was === "foco") {
