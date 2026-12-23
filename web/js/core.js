@@ -63,6 +63,22 @@ export function candidates() {
   return { late, now, next };
 }
 
+/** Abertas sem data, por prioridade; cada subtarefa vem logo depois da tarefa-mãe, com `level` para recuar. */
+export function undated() {
+  const free = (tt()?.tasks || []).filter((t) => !t.done && !taskDay(t))
+    .sort((a, b) => (b.priority - a.priority) || ((a.order || 0) - (b.order || 0)));
+  const ids = new Set(free.map((t) => t.id)); const out = [];
+  const add = (t, level) => { out.push({ t, level }); free.filter((k) => k.parentId === t.id).forEach((k) => add(k, level + 1)); };
+  free.filter((t) => !ids.has(t.parentId)).forEach((t) => add(t, 0));
+  return out;
+}
+/** Abertas com data depois de hoje, da mais próxima para a mais distante. */
+export function upcoming() {
+  const today = todayKey();
+  return (tt()?.tasks || []).filter((t) => !t.done && !isLate(t) && taskDay(t) > today)
+    .sort((a, b) => taskDay(a).localeCompare(taskDay(b)) || b.priority - a.priority);
+}
+
 /* ---------- Google Agenda ---------- */
 export const gc = () => state.src.gcal?.data || null;
 /** Eventos de um dia (AAAA-MM-DD): os de dia inteiro primeiro, depois por horário. */

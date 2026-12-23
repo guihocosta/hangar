@@ -139,7 +139,7 @@ function bind() {
     const id = e.target.closest("[data-pend]").dataset.pend;
     api("/api/pendencia/toggle", { id }).then(loadVault).catch((err) => { toast(err.message); loadVault(); });
   });
-  $("#hoje-vence").addEventListener("click", (e) => {
+  $("#hoje-tarefas").addEventListener("click", (e) => {
     const b = e.target.closest("button[data-act=complete]"); if (!b) return;
     const t = state.src.ticktick.data.tasks.find((x) => x.id === b.closest("[data-task]").dataset.task);
     complete({ id: t.id, projectId: t.projectId }, b);

@@ -2,7 +2,7 @@
 
 Hub local do dia, em português, que roda na sua máquina (http://127.0.0.1:8023/) e junta:
 
-- **TickTick**: o que vence hoje, o que ficou para trás, hábitos e a agenda da semana ou do mês;
+- **TickTick**: o que vence hoje, o que ficou para trás, as tarefas sem data, hábitos e a agenda da semana ou do mês;
 - **Google Agenda** (opcional): os compromissos do dia e da semana, só leitura;
 - **GitHub**: cards atribuídos a você (com status e sprint de um GitHub Project) e PRs para revisar;
 - **GLPI** (opcional): métricas de um servicedesk, só leitura;
@@ -11,7 +11,7 @@ Hub local do dia, em português, que roda na sua máquina (http://127.0.0.1:8023
 
 | Aba | O que mostra |
 |---|---|
-| **Hoje** | A pauta do dia (com checkboxes clicáveis), os compromissos de hoje, o que vence hoje, os cards e reviews e as pendências soltas |
+| **Hoje** | A pauta do dia (com checkboxes clicáveis), as tarefas abertas do TickTick (as de hoje, as sem data para fazer no tempo livre e as próximas), os compromissos de hoje, os cards e reviews e as pendências soltas |
 | **Noite** | A noite em blocos até o horário de fim que você escolher, com aviso quando um bloco bate com um compromisso. Enquanto você planeja, o início acompanha o relógio; **Começar agora** fixa o horário. Concluir um bloco fecha no horário real (terminou antes, o resto sobe; passou, o resto desce) e o bloco atual tem **+10 min**. Cada bloco tem o círculo de concluir e a duração; subir, descer e tirar aparecem ao passar o mouse. Clicar numa tarefa (aqui, na Agenda ou em Hoje) abre o mesmo painel de detalhes, que também encaixa a tarefa na noite ou tira dela |
 | **Agenda** | Lista, semana ou mês do TickTick e do Google Agenda, com radar (atrasadas, hoje, próximos prazos), filtros por tipo, código e lista e busca. Cada item tem um círculo de concluir; clicar nele abre os detalhes (notas, checklist, datas, etiquetas), com adiar 1 dia ou 1 semana e o link para abrir no TickTick (`ticktick.url_tarefa`). O que conta como prazo é configurável em Ajustes → Agenda |
 | **Trabalho** | Cards, PRs, pendências da área de trabalho e o painel do GLPI (o nome da aba é configurável) |

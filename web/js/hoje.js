@@ -1,4 +1,4 @@
-import { $, state, isCobrar, WD, MONTHS, esc, md, ago, candidates, projectInfo, taskTime, shortDate, icon, daysSince, hm, areaColor, shortRepo, gc, eventsOn, eventTime, eventSpan, calInfo, todayKey, holidayOn } from "./core.js";
+import { $, state, isCobrar, WD, WDS, MONTHS, esc, md, ago, candidates, projectInfo, taskTime, shortDate, icon, daysSince, hm, areaColor, shortRepo, gc, eventsOn, eventTime, eventSpan, calInfo, todayKey, holidayOn, undated, upcoming, taskDay } from "./core.js";
 
 export function eventRows(list, key) {
   const now = new Date(); const nm = now.getHours() * 60 + now.getMinutes();
@@ -48,6 +48,14 @@ export function prRow(p) {
     <a class="btn btn-text btn-icon" href="${esc(p.url)}" target="_blank" rel="noopener" aria-label="Abrir PR ${p.number}">${icon.ext}</a></li>`;
 }
 
+function taskRow(t, { late = false, level = 0, day = false } = {}) {
+  const p = projectInfo(t.projectId); const tm = taskTime(t); const k = day ? new Date(taskDay(t) + "T12:00") : null;
+  return `<li class="row t-row" data-task="${t.id}"${level ? ` style="--level:${Math.min(level, 3)}"` : ""}>
+    <button type="button" class="ag-check" data-act="complete" aria-label="Concluir ${esc(t.title)} no TickTick" title="Concluir">${icon.check}</button>
+    <div><button type="button" class="row-title task-open" data-open-task="${t.id}" aria-haspopup="dialog"><span>${esc(t.title)}</span></button>
+    <p class="row-meta"><span style="color:${p.color}">${esc(p.name)}</span>${k ? `<span class="num">${WDS[k.getDay()]} ${shortDate(k)}</span>` : ""}${tm ? `<span class="num">${tm}</span>` : ""}${late ? `<span class="late">desde ${shortDate(new Date(t.due))}</span>` : ""}${t.items ? `<span class="num">${t.itemsDone}/${t.items}</span>` : ""}</p></div></li>`;
+}
+
 export const hiddenCards = () => new Set(JSON.parse((() => { try { return localStorage.getItem("hangar:hiddenCards") || "[]"; } catch { return "[]"; } })()));
 
 export function renderHoje() {
@@ -89,18 +97,17 @@ export function renderHoje() {
     $("#hoje-agenda").innerHTML = list.length ? eventRows(list, k) : `<li class="empty">Nada marcado hoje.</li>`;
   }
 
-  // vence hoje (TickTick)
+  // tarefas (TickTick): hoje, as sem data para o tempo livre e as próximas
   if (state.src.ticktick?.data) {
-    const { late, now } = candidates();
-    const list = [...now, ...late];
-    $("#c-vence").textContent = list.length || "";
-    $("#hoje-vence").innerHTML = list.length ? list.slice(0, 12).map((t) => {
-      const p = projectInfo(t.projectId); const tm = taskTime(t); const lt = late.includes(t);
-      return `<li class="row" data-task="${t.id}"><div><button type="button" class="row-title task-open" data-open-task="${t.id}" aria-haspopup="dialog"><span>${esc(t.title)}</span></button>
-        <p class="row-meta"><span style="color:${p.color}">${esc(p.name)}</span>${tm ? `<span class="num">${tm}</span>` : ""}${lt ? `<span class="late">desde ${shortDate(new Date(t.due))}</span>` : ""}</p></div>
-        <button type="button" class="btn btn-ghost btn-icon" data-act="complete" aria-label="Concluir ${esc(t.title)} no TickTick">${icon.check}</button></li>`;
-    }).join("") + (list.length > 12 ? `<li class="empty">mais ${list.length - 12} na aba Noite</li>` : "")
-      : `<li class="empty">Nada vence hoje.</li>`;
+    const { late, now } = candidates(); const free = undated(); const next = upcoming();
+    const due = [...now, ...late];
+    $("#c-tarefas").textContent = due.length + free.length + next.length || "";
+    const group = (title, n, rows, more = "") => (n ? `<h3>${title} <span class="count">${n}</span></h3><ul class="rows">${rows.join("")}${more}</ul>` : "");
+    const nextMax = 5;
+    $("#hoje-tarefas").innerHTML = group("Para hoje", due.length, due.map((t) => taskRow(t, { late: late.includes(t) })))
+      + group("Sem data, no tempo livre", free.length, free.map(({ t, level }) => taskRow(t, { level })))
+      + group("Próximas", next.length, next.slice(0, nextMax).map((t) => taskRow(t, { day: true })), next.length > nextMax ? `<li class="empty">mais ${next.length - nextMax} na aba Agenda</li>` : "")
+      || `<p class="empty">Nenhuma tarefa aberta no TickTick.</p>`;
   }
 
   // trabalho agora

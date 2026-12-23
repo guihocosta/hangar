@@ -1,6 +1,6 @@
 // Pomodoro: o relógio roda no navegador (sobrevive a recarregar a página); cada bloco de foco
 // vira uma linha na nota mensal do vault, de onde saem as estatísticas.
-import { $, state, api, toast, esc, pad, dayKey, hm, fmtDur, shortDate, WDS, areaColor, candidates, pref } from "./core.js";
+import { $, state, api, toast, esc, pad, dayKey, hm, fmtDur, shortDate, WDS, areaColor, tt, candidates, undated, pref } from "./core.js";
 
 const KEY = "pomo";
 const LABEL = { foco: "Foco", curta: "Pausa curta", longa: "Pausa longa" };
@@ -371,7 +371,7 @@ function renderPicker() {
   const { now, late } = state.src.ticktick?.data ? candidates() : { now: [], late: [] };
   const soltas = (state.vault?.pendencias || []).filter((x) => !x.done).map((x) => x.text);
   ttByTitle = new Map((state.src.ticktick?.data?.tasks || []).filter((t) => !t.done).map((t) => [t.title.trim(), t]));
-  const titles = [...new Set([...now, ...late].map((t) => t.title).concat(soltas))].slice(0, 40);
+  const titles = [...new Set([...now, ...late, ...(tt() ? undated().map((x) => x.t) : [])].map((t) => t.title).concat(soltas))].slice(0, 40);
   $("#pomo-tasks").innerHTML = titles.map((t) => `<option value="${esc(t)}"></option>`).join("");
 }
 

@@ -192,6 +192,9 @@ input[type="checkbox"]:checked::after { opacity: 1; }
 .q-row { grid-template-columns: minmax(0, 1fr) auto; }
 .h-row { grid-template-columns: auto minmax(0, 1fr) auto; }
 .h-row .ag-check { margin-top: 0; }
+.t-row { grid-template-columns: 20px minmax(0, 1fr); align-items: start; padding-left: calc(var(--level, 0) * var(--space-lg)); }
+.t-row .ag-check { margin-top: 2px; }
+#hoje-tarefas > h3:first-child { margin-top: 0; }
 .q-row.is-prova .row-title > span:last-child, .q-row.is-entrega .row-title > span:last-child { font-weight: 700; }
 .q-in { display: inline-flex; align-items: center; gap: 4px; font-size: var(--text-xs); color: var(--color-success); white-space: nowrap; }
 .q-in svg { width: 12px; height: 12px; }

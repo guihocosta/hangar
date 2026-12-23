@@ -73,6 +73,10 @@ def _task(t, done=False):
            "allDay": bool(t.get("isAllDay")), "start": iso(t.get("startDate") or (t.get("completedTime") if done else None)),
            "due": iso(t.get("dueDate")), "repeat": bool(t.get("repeatFlag")) and not done,
            "items": 0 if done else len(items), "itemsDone": 0 if done else sum(1 for i in items if i.get("status"))}
+    if not done:
+        out["order"] = t.get("sortOrder") or 0
+        if t.get("parentId"):
+            out["parentId"] = t["parentId"]
     note = (t.get("content") or t.get("desc") or "").strip()
     if note:
         out["content"] = note[:4000]
@@ -123,7 +127,7 @@ def _api_fetch():
     for p in projects:  # o inbox real tem id "inboxNNN"; os cards apontam para ele
         if p["id"] == "inbox" and inbox_ids:
             p["id"] = next(iter(inbox_ids))
-    tasks = [_task(t) for ts in lists for t in ts if t.get("status", 0) == 0]
+    tasks = [_task(t) for ts in lists for t in ts if t.get("status", 0) == 0 and t.get("kind") != "NOTE"]
     return {"projects": projects, "tasks": tasks + f_done.result(), "habits": f_hab.result(), "mode": "api"}
 
 
@@ -188,7 +192,7 @@ def _open_tasks():
                 if not p.get("closed")]
     projects.insert(0, {"id": d.get("inboxId"), "name": "Entrada"})
     tasks = [_task(t) for t in d.get("syncTaskBean", {}).get("update", [])
-             if not t.get("deleted") and t.get("status", 0) == 0]
+             if not t.get("deleted") and t.get("status", 0) == 0 and t.get("kind") != "NOTE"]
     return projects, tasks
 
 

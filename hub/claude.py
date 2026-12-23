@@ -67,7 +67,7 @@ def _ticktick_ctx(tt):
         return "(TickTick indisponível)"
     names = {p["id"]: p["name"] for p in tt["projects"]}
     today = date.today()
-    late, now, soon, provas = [], [], [], []
+    late, now, soon, later, provas = [], [], [], [], []
     for t in tt["tasks"]:
         if t["done"]:
             continue
@@ -84,14 +84,51 @@ def _ticktick_ctx(tt):
             now.append(line)
         elif d.date() <= today + timedelta(days=7):
             soon.append(line + f" ({WD[d.weekday()]} {d:%d/%m})")
+        else:
+            later.append((d.date(), line + f" ({d:%d/%m})"))
         if _eh_prova(t) and today < d.date() <= today + timedelta(days=PROVAS_DIAS):
             provas.append((d.date(), line + f" ({WD[d.weekday()]} {d:%d/%m}, faltam {(d.date() - today).days} dias)"))
     habits = tt.get("habits") or []
     hab = ", ".join(f"{h['name']}{' (feito)' if h['done'] else ''}" for h in habits) or "nenhum"
     return ("Hoje:\n" + ("\n".join(now) or "- nada") + "\n\nAtrasadas:\n" + ("\n".join(late) or "- nada")
             + "\n\nPróximos 7 dias:\n" + ("\n".join(soon[:30]) or "- nada")
+            + "\n\nMais para a frente:\n" + ("\n".join(l for _, l in sorted(later)[:15]) or "- nada")
+            + "\n\nSem data (para o tempo livre, da maior prioridade para a menor):\n" + _sem_data(tt["tasks"], names)
             + f"\n\nProvas e avaliações nas próximas {PROVAS_DIAS // 7} semanas:\n"
             + ("\n".join(l for _, l in sorted(provas)) or "- nenhuma") + f"\n\nHábitos de hoje: {hab}")
+
+
+SEM_DATA_MAX = 40
+_PRIO = {5: "alta", 3: "média", 1: "baixa"}
+
+
+def _sem_data(tasks, names):
+    """Tarefas abertas sem data, com as subtarefas logo abaixo da tarefa-mãe."""
+    free = sorted((t for t in tasks if not t["done"] and not (t.get("start") or t.get("due"))),
+                  key=lambda t: (-t["priority"], t.get("order", 0)))
+    ids = {t["id"] for t in free}
+    kids = {}
+    for t in free:
+        if t.get("parentId") in ids:
+            kids.setdefault(t["parentId"], []).append(t)
+    out = []
+
+    def add(t, level):
+        line = f"{'  ' * level}- {t['title']} [{names.get(t['projectId'], '?')}]"
+        if t["priority"] in _PRIO:
+            line += f" (prioridade {_PRIO[t['priority']]})"
+        if t.get("items"):
+            line += f" (checklist {t['itemsDone']}/{t['items']})"
+        note = " ".join((t.get("content") or "").split())
+        out.append(line + (f" — {note[:160]}{'…' if len(note) > 160 else ''}" if note else ""))
+        for k in kids.get(t["id"], []):
+            add(k, level + 1)
+
+    for t in free:
+        if t.get("parentId") not in ids:
+            add(t, 0)
+    extra = len(out) - SEM_DATA_MAX
+    return "\n".join(out[:SEM_DATA_MAX] + ([f"- (e mais {extra})"] if extra > 0 else [])) or "- nenhuma"
 
 
 PROVAS_DIAS = 21
@@ -257,6 +294,11 @@ def pauta_prompt():
         "Cada coisa a fazer é um checkbox `- [ ]`, curto e acionável, com o número do card/PR quando houver.",
         "Priorize: atrasados e prazos de hoje, reviews pedidas paradas, cards bloqueados que dependem da pessoa, depois o resto.",
         "Aproveite a pauta anterior: o que ficou sem marcar e ainda vale entra de novo; o que já foi feito, não.",
+        "Tarefas sem data não vencem, mas são para fazer: entram no tempo livre. Olhe quanto do dia está livre: em dia "
+        "folgado (recesso, férias, feriado, poucos compromissos) escolha de 2 a 4 delas, pela prioridade e pelo que cabe, "
+        "e escreva cada uma como checkbox, com o nome que ela tem no TickTick; em dia cheio, uma ou nenhuma. Se a tarefa "
+        "tem subtarefas, escolha uma subtarefa, não a tarefa-mãe. Elas nunca estão atrasadas: não cobre, não conte em "
+        "quantas pautas apareceram e não sugira tirar da lista. As regras mais específicas abaixo valem mais que esta.",
         "Seja enxuto: no máximo 3 itens na primeira seção e uns 12 checkboxes no total.",
     ] + ([
         "Eventos do Google Agenda são compromissos, não tarefas: não viram checkbox. Use os horários para "
