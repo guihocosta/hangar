@@ -72,9 +72,20 @@ async function loadSrc(name, force = false) {
   catch (e) { state.src[name] = { ...(state.src[name] || {}), error: e.message }; }
   render();
 }
+let pautaSeq = 0; // sobe a cada marcação: uma leitura do vault que começou antes dela já está velha
 async function loadVault() {
-  try { state.vault = await api("/api/vault"); } catch (e) { toast(e.message); }
+  const seq = pautaSeq;
+  try { const v = await api("/api/vault"); if (seq !== pautaSeq) return loadVault(); state.vault = v; } catch (e) { toast(e.message); }
   render();
+}
+/** Marca o item também na cópia da página, senão o próximo render o desmarca. Devolve o texto do item. */
+function markPauta(index, done) {
+  const auto = state.vault.pauta.auto; let n = -1; let text = "";
+  auto.markdown = auto.markdown.split("\n").map((l) => {
+    const m = l.match(/^(\s*-\s+)\[[ x]\]\s+(.*)$/); if (!m || ++n !== index) return l;
+    text = m[2]; return `${m[1]}[${done ? "x" : " "}] ${m[2]}`;
+  }).join("\n");
+  return text;
 }
 async function loadAll(force = false) {
   await Promise.all([...Object.keys(state.src).map((k) => loadSrc(k, force)), loadVault(), loadFoco()]);
@@ -120,8 +131,10 @@ function bind() {
   }));
   $("#pauta").addEventListener("change", (e) => {
     const box = e.target.closest("input[data-box]"); if (!box) return;
-    box.closest("li").classList.toggle("is-on", box.checked);
-    api("/api/pauta/toggle", { index: Number(box.dataset.box) }).catch((err) => { toast(err.message); box.checked = !box.checked; });
+    const index = Number(box.dataset.box); const done = box.checked;
+    box.closest("li").classList.toggle("is-on", done);
+    const text = markPauta(index, done); pautaSeq += 1;
+    api("/api/pauta/toggle", { index, done, text }).then(() => { pautaSeq += 1; }).catch((err) => { pautaSeq += 1; toast(err.message); loadVault(); });
   });
   document.addEventListener("submit", async (e) => {
     const f = e.target.closest("form[data-add]"); if (!f) return;

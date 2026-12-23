@@ -275,20 +275,24 @@ def pauta():
 
 
 def pauta_toggle(body):
-    """Marca/desmarca um `- [ ]` da pauta de hoje pelo índice do checkbox."""
+    """Grava o estado (`done`) de um `- [ ]` da pauta de hoje, pelo índice do checkbox; sem `done`, inverte.
+
+    `text` é o item como a página o mostrou: se a pauta mudou no arquivo, recusa em vez de marcar outro."""
     f = pauta_path()
     with _lock:
         if not f.exists():
             raise ValueError("ainda não há pauta hoje")
         lines, n = f.read_text(encoding="utf-8").splitlines(), -1
         for i, line in enumerate(lines):
-            m = re.match(r"^(\s*- )\[( |x)\] ", line)
+            m = re.match(r"^(\s*-\s+)\[( |x)\]\s+", line)
             if not m:
                 continue
             n += 1
             if n == int(body.get("index", -1)):
-                mark = " " if m.group(2) == "x" else "x"
-                lines[i] = f"{m.group(1)}[{mark}] " + line[m.end():]
+                if "text" in body and str(body["text"]).strip() != line[m.end():].strip():
+                    raise ValueError("a pauta mudou no arquivo; confira e marque de novo")
+                done = bool(body["done"]) if "done" in body else m.group(2) != "x"
+                lines[i] = f"{m.group(1)}[{'x' if done else ' '}] " + line[m.end():]
                 _write(f, "\n".join(lines) + "\n")
                 return
     raise ValueError("item da pauta não encontrado")
