@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import threading
 import time
+import unicodedata
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -168,6 +169,37 @@ def _github_ctx(gh):
             f"Reviews pedidas a {n}:\n{rev}\n\nPRs abertos de {n}:\n{mine}")
 
 
+def _sem_acento(t):
+    return "".join(c for c in unicodedata.normalize("NFD", str(t)) if unicodedata.category(c) != "Mn").lower()
+
+
+def _dias_aniversarios():
+    try:
+        return max(0, int(config.get()["google"].get("aniversarios_dias") or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _aniversarios(g):
+    """Aniversários do Google Agenda que caem de amanhã até `google.aniversarios_dias` dias à frente."""
+    dias = _dias_aniversarios()
+    palavras = [_sem_acento(w) for w in config.get()["google"].get("aniversarios_palavras") or [] if str(w).strip()]
+    if not g or not dias or not palavras:
+        return []
+    today = date.today()
+    out, vistos = [], set()
+    for e in g["events"]:
+        if not any(w in _sem_acento(e["title"]) for w in palavras):
+            continue
+        d0 = date.fromisoformat(e["start"]) if e["allDay"] else (_d(e["start"]) or datetime.now()).date()
+        falta = (d0 - today).days
+        if not 0 < falta <= dias or (e["title"], d0) in vistos:
+            continue
+        vistos.add((e["title"], d0))
+        out.append(f"- {e['title']}: {WD[d0.weekday()]} {d0:%d/%m} (faltam {falta} dias)")
+    return out
+
+
 def _gcal_ctx(g):
     if not g:
         return "(Google Agenda indisponível)"
@@ -196,9 +228,11 @@ def _gcal_ctx(g):
     hol = [h for h in g.get("holidays") or [] if today < date.fromisoformat(h["date"]) <= today + timedelta(days=14)]
     hol_txt = "\n".join(f"- {WD[date.fromisoformat(h['date']).weekday()]} {date.fromisoformat(h['date']):%d/%m}: "
                         f"{h['title']}{' (meio expediente)' if h['parcial'] else ' (sem trabalho)'}" for h in hol)
+    aniv = _aniversarios(g)
     return ("Hoje:\n" + ("\n".join(now) or "- nada marcado") + "\n\nPróximos 7 dias:\n"
             + ("\n".join(soon[:40]) or "- nada marcado")
-            + ("\n\nFeriados nas próximas duas semanas:\n" + hol_txt if hol_txt else ""))
+            + ("\n\nFeriados nas próximas duas semanas:\n" + hol_txt if hol_txt else "")
+            + (f"\n\nAniversários nos próximos {_dias_aniversarios()} dias:\n" + "\n".join(aniv) if aniv else ""))
 
 
 def feriado_hoje():
@@ -303,7 +337,11 @@ def pauta_prompt():
     ] + ([
         "Eventos do Google Agenda são compromissos, não tarefas: não viram checkbox. Use os horários para "
         "dizer quando encaixar as tarefas (nos intervalos livres) e cite os compromissos do dia em \"Não esquecer\".",
-    ] if "gcal" in enabled() else []) + _regra_feriado() + [r for r in _cfg()["regras_pauta"] if str(r).strip()]
+    ] if "gcal" in enabled() else []) + ([
+        "Os aniversários listados no Google Agenda entram em \"Não esquecer\", um por "
+        "linha, com a data e quantos dias faltam, para dar tempo de pensar no presente. Não viram checkbox, a não ser "
+        "que exista tarefa do TickTick sobre o presente. Quando faltar uma semana ou menos, diga que está perto.",
+    ] if "gcal" in enabled() and _dias_aniversarios() else []) + _regra_feriado() + [r for r in _cfg()["regras_pauta"] if str(r).strip()]
     secoes = [s for s in _cfg()["secoes_pauta"] if str(s).strip()] or ["Foco de hoje"]
     fmt = "\n".join(f"## {s}" for s in secoes)
     return (f"Você monta a pauta do dia de {n}." + (f" {perfil}" if perfil else "") + "\n\nRegras:\n"
