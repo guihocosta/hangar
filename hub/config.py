@@ -76,6 +76,8 @@ DEFAULTS = {
         "dias": 60,  # quantos dias para frente entram (a janela começa uma semana atrás)
         "feriados_ignorar": [],  # feriados do Google em que você trabalha (trecho do nome)
         "feriados_extras": [],  # folgas que o Google não conhece: "AAAA-MM-DD Nome" (estaduais, municipais)
+        "aniversarios_dias": 31,  # aniversários até quantos dias à frente a pauta avisa; 0 = desligado
+        "aniversarios_palavras": ["aniversário"],  # trecho do título que marca um aniversário (sem ligar para acento)
     },
     "agenda": {  # aba Agenda: como ler prazos nos títulos do TickTick
         "escala": "lista",  # lista | semana | mes (a última escolhida no navegador vale mais)
